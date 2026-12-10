@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mini-agent-runner"
+version = "0.1.0"
+description = "QEMU restrict=on VM runner with built-in LLM budget proxy and address/port-logging egress proxy"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = [
+    "aiohttp>=3.9",
+    "pycdlib>=1.14.0",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+]
+
+[project.scripts]
+mini-agent-run = "mini_agent_runner.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["mini_agent_runner*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

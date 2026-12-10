@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# VM runner outputs & disk images
+runs/
+*.qcow2
+*.img
+*.ext4
+*.iso
