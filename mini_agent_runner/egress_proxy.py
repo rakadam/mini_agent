@@ -122,7 +122,8 @@ class EgressProxyServer:
 
     Resolves DNS on the host and rejects connections if ANY resolved IP is non-public
     (loopback, RFC1918, CGNAT, link-local, ULA, multicast, reserved), then connects
-    directly to the validated IP to prevent DNS rebinding.
+    directly to validated IPs (trying IPv4 before IPv6 with fallback) to prevent
+    DNS rebinding and avoid IPv6-unreachable stalls on IPv4-only hosts.
     """
 
     def __init__(
@@ -200,10 +201,11 @@ class EgressProxyServer:
 
     async def _resolve_and_validate(
         self, host: str, port: int
-    ) -> tuple[Optional[str], Optional[str]]:
+    ) -> tuple[list[str], Optional[str]]:
         """Resolve host:port and verify ALL returned IPs are public (unless overridden).
 
-        Returns: (resolved_ip, block_reason_or_error)
+        Returns: (ordered_ips, block_reason_or_error). IPv4 records are ordered
+        ahead of IPv6 so dual-stack hosts without IPv6 routing connect cleanly.
         """
         loop = asyncio.get_running_loop()
         try:
@@ -212,24 +214,61 @@ class EgressProxyServer:
                 timeout=self.connect_timeout,
             )
         except Exception as exc:
-            return None, f"dns_error:{type(exc).__name__}"
+            return [], f"dns_error:{type(exc).__name__}"
 
-        ips: list[str] = []
-        for _family, _type, _proto, _canon, sockaddr in infos:
+        ips_v4: list[str] = []
+        ips_v6: list[str] = []
+        seen: set[str] = set()
+        for family, _type, _proto, _canon, sockaddr in infos:
             ip = sockaddr[0]
-            if ip not in ips:
-                ips.append(ip)
+            if ip in seen:
+                continue
+            seen.add(ip)
+            if family == socket.AF_INET:
+                ips_v4.append(ip)
+            else:
+                ips_v6.append(ip)
 
+        ips = ips_v4 + ips_v6
         if not ips:
-            return None, "dns_no_records"
+            return [], "dns_no_records"
 
         if not self.allow_private_ips:
             for ip in ips:
                 ok, reason = is_public_ip(ip)
                 if not ok:
-                    return ip, reason or "blocked_ip"
+                    return [ip], reason or "blocked_ip"
 
-        return ips[0], None
+        return ips, None
+
+    async def _connect_validated(
+        self, ips: list[str], port: int
+    ) -> tuple[str, asyncio.StreamReader, asyncio.StreamWriter]:
+        """Try each pre-validated IP in order and return the first established connection."""
+        deadline = time.monotonic() + self.connect_timeout
+        last_exc: Optional[Exception] = None
+        remaining_ips = len(ips)
+        for ip in ips:
+            rem_total = deadline - time.monotonic()
+            if rem_total <= 0:
+                break
+            per_try = (
+                rem_total
+                if remaining_ips == 1
+                else min(rem_total, max(2.0, rem_total / remaining_ips))
+            )
+            remaining_ips -= 1
+            try:
+                rem_reader, rem_writer = await asyncio.wait_for(
+                    asyncio.open_connection(ip, port),
+                    timeout=per_try,
+                )
+                return ip, rem_reader, rem_writer
+            except Exception as exc:
+                last_exc = exc
+        if last_exc is not None:
+            raise last_exc
+        raise TimeoutError("Timed out connecting to destination")
 
     async def _handle_client(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -274,8 +313,9 @@ class EgressProxyServer:
                     await _send_http_error(writer, 400, "Bad Request", "Invalid CONNECT target")
                     return
 
-                resolved_ip, reason = await self._resolve_and_validate(dest_host, dest_port)
+                ips, reason = await self._resolve_and_validate(dest_host, dest_port)
                 if reason is not None:
+                    resolved_ip = ips[0] if ips else None
                     if reason.startswith("dns_"):
                         status_code = 502
                         error_msg = reason
@@ -289,11 +329,10 @@ class EgressProxyServer:
                     return
 
                 allowed = True
-                assert resolved_ip is not None
+                resolved_ip = ips[0]
                 try:
-                    rem_reader, rem_writer = await asyncio.wait_for(
-                        asyncio.open_connection(resolved_ip, dest_port),
-                        timeout=self.connect_timeout,
+                    resolved_ip, rem_reader, rem_writer = await self._connect_validated(
+                        ips, dest_port
                     )
                 except Exception as exc:
                     status_code = 502
@@ -335,8 +374,9 @@ class EgressProxyServer:
                 await _send_http_error(writer, 400, "Bad Request", "Invalid destination host")
                 return
 
-            resolved_ip, reason = await self._resolve_and_validate(dest_host, dest_port)
+            ips, reason = await self._resolve_and_validate(dest_host, dest_port)
             if reason is not None:
+                resolved_ip = ips[0] if ips else None
                 if reason.startswith("dns_"):
                     status_code = 502
                     error_msg = reason
@@ -350,11 +390,10 @@ class EgressProxyServer:
                 return
 
             allowed = True
-            assert resolved_ip is not None
+            resolved_ip = ips[0]
             try:
-                rem_reader, rem_writer = await asyncio.wait_for(
-                    asyncio.open_connection(resolved_ip, dest_port),
-                    timeout=self.connect_timeout,
+                resolved_ip, rem_reader, rem_writer = await self._connect_validated(
+                    ips, dest_port
                 )
             except Exception as exc:
                 status_code = 502

@@ -2,7 +2,7 @@
 
 Host-side QEMU VM runner with a built-in budget-enforcing LLM proxy and an address/port-logging HTTP/HTTPS egress proxy.
 
-No agent scaffolding is included in this repository—bring your own scaffold via `--scaffold-dir`.
+Bring your own experiment scaffold via `--scaffold-dir` (a minimal smoke-test example lives in `scaffolds/hello_world/main.py`).
 
 ## Architecture
 

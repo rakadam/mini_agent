@@ -42,7 +42,7 @@ def test_stage_workspace_copies_files_independently(tmp_path: Path) -> None:
     assert info["copied_task"] is True
     assert info["copied_scaffold"] is True
     assert (staging / "workspace" / "sub" / "data.txt").read_text() == "original"
-    assert (staging / "workspace" / "task.txt").read_text() == "Solve the problem."
+    assert (staging / "workspace" / "task.md").read_text() == "Solve the problem."
     assert (staging / "app" / "entry.py").read_text() == "print('hi')\n"
 
     # Mutating staged copy does not affect host source directory
