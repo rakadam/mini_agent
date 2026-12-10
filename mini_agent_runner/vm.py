@@ -36,7 +36,7 @@ class VMConfig:
     hostname: str = "devbox"
     guest_user: str = "user"
     task_file: Optional[Path] = None
-    task_filename: str = "task.txt"
+    task_filename: str = "task.md"
     copy_dir: Optional[Path] = None
     scaffold_dir: Optional[Path] = None
     run_cmd: Optional[str] = None
@@ -79,7 +79,7 @@ def stage_workspace_tree(
     *,
     copy_dir: Optional[Path] = None,
     task_file: Optional[Path] = None,
-    task_filename: str = "task.txt",
+    task_filename: str = "task.md",
     scaffold_dir: Optional[Path] = None,
 ) -> dict[str, Any]:
     """Populate a staging directory with copied inputs (never live-mounted)."""
@@ -125,7 +125,7 @@ def build_workspace_ext4(
     size_mb: int = 2048,
     copy_dir: Optional[Path] = None,
     task_file: Optional[Path] = None,
-    task_filename: str = "task.txt",
+    task_filename: str = "task.md",
     scaffold_dir: Optional[Path] = None,
 ) -> dict[str, Any]:
     """Build a per-run ext4 workspace volume rootlessly via `mke2fs -d`."""
@@ -246,7 +246,7 @@ def build_cloud_init_config(
     hostname: str = "devbox",
     guest_user: str = "user",
     has_task_file: bool = False,
-    task_filename: str = "task.txt",
+    task_filename: str = "task.md",
     has_scaffold_dir: bool = False,
     run_cmd: Optional[str] = None,
     keep_alive: bool = False,

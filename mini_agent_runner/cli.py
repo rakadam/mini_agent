@@ -106,12 +106,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--task-file",
         type=Path,
         default=None,
-        help="Task description .txt file copied into /home/<user>/workspace/task.txt",
+        help="Task description .md file copied into /home/<user>/workspace/task.md",
     )
     p.add_argument(
         "--task-filename",
-        default="task.txt",
-        help="Destination filename for --task-file inside workspace (default: task.txt)",
+        default="task.md",
+        help="Destination filename for --task-file inside workspace (default: task.md)",
     )
     p.add_argument(
         "--copy-dir",
