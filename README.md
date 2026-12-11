@@ -44,7 +44,7 @@ pip install -e '.[dev]'
 python3 run_vm.py \
   --base-image ~/vm-images/ubuntu-24.04-cloudimg-amd64.qcow2 \
   --upstream-url http://127.0.0.1:8018/v1 \
-  --task-file ./tasks/example.txt \
+  --task-file ./tasks/example.md \
   --copy-dir ./task_inputs/example \
   --scaffold-dir ./my_scaffold \
   --run-cmd "python3 /home/user/app/main.py" \
@@ -79,7 +79,7 @@ Cloud-init configures neutral environment variables in `/etc/environment` and `/
 - `HTTP_PROXY` / `HTTPS_PROXY` = `http://10.0.2.101:3128`
 - `NO_PROXY=127.0.0.1,localhost,10.0.2.100,10.0.2.101`
 - `WORKSPACE_DIR=/home/user/workspace`
-- `TASK_FILE=/home/user/workspace/task.txt` (when `--task-file` is passed)
+- `TASK_FILE=/home/user/workspace/task.md` (when `--task-file` is passed)
 - `APP_DIR=/home/user/app` (when `--scaffold-dir` is passed)
 
 ## `GET /budget` Response Format
