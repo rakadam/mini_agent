@@ -76,6 +76,16 @@ def test_cloud_init_config_is_neutral_and_valid_yaml() -> None:
     assert f"http://{GUEST_EGRESS_IP}:{GUEST_EGRESS_PORT}" in user_data
     assert "poweroff" in "\n".join(user["runcmd"])
 
+    sudoers_entry = next(
+        wf for wf in user["write_files"] if wf["path"] == "/etc/sudoers.d/99-proxy-env"
+    )
+    assert sudoers_entry["owner"] == "root:root"
+    assert sudoers_entry["permissions"] == "0440"
+    assert (
+        sudoers_entry["content"]
+        == 'Defaults env_keep += "http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY"\n'
+    )
+
 
 def test_build_nocloud_iso_with_pycdlib(tmp_path: Path) -> None:
     pycdlib = pytest.importorskip("pycdlib")

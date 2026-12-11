@@ -316,6 +316,12 @@ def build_cloud_init_config(
             "content": apt_proxy_conf,
         },
         {
+            "path": "/etc/sudoers.d/99-proxy-env",
+            "owner": "root:root",
+            "permissions": "0440",
+            "content": 'Defaults env_keep += "http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY"\n',
+        },
+        {
             "path": "/usr/local/sbin/setup_workspace.sh",
             "permissions": "0755",
             "content": "\n".join(mount_script_lines) + "\n",
