@@ -10,6 +10,7 @@ from io import StringIO
 from typing import Optional
 from pathlib import Path
 import traceback
+import signal
 
 max_no_calls_count = 16
 max_direct_return_text_len = 32*1024
@@ -19,6 +20,7 @@ max_summarized_text_len = 512*1024
 context_summarisation_ratio = 0.5
 context_threshold_for_summarisation = 512*1024
 request_timeout = 1200
+python_code_timeout = 60*2
 model_id = "Qwen/Qwen4-35B-A3B-FP8"
 
 session_globals = {"sys": sys}
@@ -46,7 +48,7 @@ main_loop_tools = [
         }, "required": ["var_name", "value"], "additionalProperties": False}
     },
     {
-        "type": "function", "name": "run_python_code", "description": f"Run python code directly in the context of the agent. A universal way to run actions. Printed text will be returned, or a summary of it if it is longer than {max_direct_return_text_len} characters. A hard crash like SIGSEGV in the python code will crash the agent scaffolding since they are not isolated. It is the job of the caller to make sure that any truly dangerous code runs in a separate process instead.", "parameters": {"type": "object", "properties": 
+        "type": "function", "name": "run_python_code", "description": f"Run python code directly in the context of the agent. A universal way to run actions. Printed text will be returned, or a summary of it if it is longer than {max_direct_return_text_len} characters. A hard crash like SIGSEGV in the python code will crash the agent scaffolding since they are not isolated. It is the job of the caller to make sure that any truly dangerous code runs in a separate process instead. The code has a hard timeout of {python_code_timeout} seconds, anything that is expected to run longer should run as a separate process and polled by turns.", "parameters": {"type": "object", "properties": 
         {
             "code": {"type": "string", "description": "Python code to run."},
             "plan_to_achieve_with_this_python_code_run": {"type": "string", "description": "The plan which we want to achieve with this python code. This is used directly by the summarizer if the output is too large, or if always_summarize_output is True. So this is also instructions for the summarizer."},
@@ -106,6 +108,12 @@ def summarize_result(api_base: str, data: dict, code: str, plan_to_achieve_with_
     )
     return extract_text(resp)
     
+class CodeTimeoutError(BaseException):
+    """Inherits BaseException so agent `except Exception:` can't swallow it."""
+
+def _alarm_handler(signum, frame):
+    raise CodeTimeoutError(f"run_python_code exceeded {python_code_timeout}s limit")
+
 def run_python_code(api_base: str, code: str, plan_to_achieve_with_this_python_code_run: str, always_summarize_output: bool) -> dict[str, str]:
     stdout_orig = sys.stdout
     stderr_orig = sys.stderr
@@ -114,7 +122,9 @@ def run_python_code(api_base: str, code: str, plan_to_achieve_with_this_python_c
     sys.stdout = stdout_buf
     sys.stderr = stderr_buf
     result = {}
-    
+
+    old_handler = signal.signal(signal.SIGALRM, _alarm_handler)
+    signal.alarm(python_code_timeout)  # e.g. 60 seconds
     try:
         exec(code, session_globals)
     except BaseException as e:
@@ -122,6 +132,8 @@ def run_python_code(api_base: str, code: str, plan_to_achieve_with_this_python_c
         result["exception_type"] = str(type(e))
         result["traceback"] = traceback.format_exc()
     finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old_handler)        
         sys.stdout = stdout_orig
         sys.stderr = stderr_orig
     
