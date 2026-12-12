@@ -228,3 +228,5 @@ runs/
 *.img
 *.ext4
 *.iso
+
+out_workspace

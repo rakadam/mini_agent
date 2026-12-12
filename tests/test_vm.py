@@ -11,12 +11,58 @@ from mini_agent_runner.vm import (
     GUEST_EGRESS_PORT,
     GUEST_LLM_IP,
     GUEST_LLM_PORT,
+    DEFAULT_ROOT_SIZE,
     VMConfig,
     build_cloud_init_config,
+    create_qcow2_overlay,
+    find_host_tool,
     build_nocloud_iso,
     build_qemu_command,
     stage_workspace_tree,
 )
+
+
+def test_default_root_size_is_20g() -> None:
+    assert DEFAULT_ROOT_SIZE == '20G'
+    cfg = VMConfig(base_image=Path('base.qcow2'), run_dir=Path('.'), llm_proxy_port=1, egress_proxy_port=2)
+    assert cfg.root_size == '20G'
+
+
+def test_cli_root_size_default() -> None:
+    from mini_agent_runner.cli import build_arg_parser
+
+    args = build_arg_parser().parse_args(['--upstream-url', 'http://x/v1'])
+    assert args.root_size == '20G'
+
+
+def _virtual_size(qemu_img: str, path: Path) -> int:
+    import json
+    import subprocess
+
+    out = subprocess.run([qemu_img, 'info', '--output=json', str(path)], capture_output=True, text=True, check=True)
+    return int(json.loads(out.stdout)['virtual-size'])
+
+
+def test_create_qcow2_overlay_root_size(tmp_path: Path) -> None:
+    import subprocess
+
+    qemu_img = find_host_tool('qemu-img')
+    if qemu_img is None:
+        pytest.skip('qemu-img not installed')
+
+    base = tmp_path / 'base.qcow2'
+    subprocess.run([qemu_img, 'create', '-f', 'qcow2', str(base), '64M'], check=True, capture_output=True)
+    base_size = 64 * 1024 * 1024
+
+    default_overlay = create_qcow2_overlay(base, tmp_path / 'default.qcow2')
+    assert _virtual_size(qemu_img, default_overlay) == 20 * 1024 ** 3
+
+    explicit = create_qcow2_overlay(base, tmp_path / 'explicit.qcow2', root_size='128M')
+    assert _virtual_size(qemu_img, explicit) == 128 * 1024 * 1024
+
+    for value in (None, 'none'):
+        overlay = create_qcow2_overlay(base, tmp_path / f'inherit_{value}.qcow2', root_size=value)
+        assert _virtual_size(qemu_img, overlay) == base_size
 
 
 def test_stage_workspace_copies_files_independently(tmp_path: Path) -> None:

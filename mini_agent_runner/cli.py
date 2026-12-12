@@ -23,6 +23,7 @@ from .vm import (
     GUEST_LLM_IP,
     GUEST_LLM_PORT,
     RUNNER_EXIT_MARKER,
+    DEFAULT_ROOT_SIZE,
     VMConfig,
     build_cloud_init_config,
     build_nocloud_iso,
@@ -154,8 +155,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--root-size",
-        default=None,
-        help="Optional resized root overlay size passed to qemu-img (e.g. 20G)",
+        default=DEFAULT_ROOT_SIZE,
+        help=f"Virtual size of the per-run root overlay passed to qemu-img (default: {DEFAULT_ROOT_SIZE}; pass 'none' to keep base image size)",
     )
     p.add_argument("--hostname", default="devbox", help="Guest hostname (default: devbox)")
     p.add_argument("--guest-user", default="user", help="Guest username (default: user)")
@@ -317,7 +318,11 @@ async def _run_async(args: argparse.Namespace) -> int:
             memory_mb=args.memory,
             cpus=args.cpus,
             workspace_size_mb=args.workspace_size_mb,
-            root_size=args.root_size,
+            root_size=(
+                None
+                if not (args.root_size or "").strip() or args.root_size.strip().lower() == "none"
+                else args.root_size.strip()
+            ),
             hostname=args.hostname,
             guest_user=args.guest_user,
             task_file=args.task_file,

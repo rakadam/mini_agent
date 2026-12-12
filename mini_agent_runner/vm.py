@@ -21,6 +21,7 @@ GUEST_EGRESS_IP = "10.0.2.101"
 GUEST_EGRESS_PORT = 3128
 WORKSPACE_LABEL = "workspace"
 RUNNER_EXIT_MARKER = "__RUNNER_EXIT_CODE__="
+DEFAULT_ROOT_SIZE = "20G"
 
 
 @dataclass(frozen=True)
@@ -32,7 +33,7 @@ class VMConfig:
     memory_mb: int = 4096
     cpus: int = 2
     workspace_size_mb: int = 2048
-    root_size: Optional[str] = None
+    root_size: Optional[str] = DEFAULT_ROOT_SIZE
     hostname: str = "devbox"
     guest_user: str = "user"
     task_file: Optional[Path] = None
@@ -202,7 +203,7 @@ def create_qcow2_overlay(
     base_image: Path,
     overlay_path: Path,
     *,
-    root_size: Optional[str] = None,
+    root_size: Optional[str] = DEFAULT_ROOT_SIZE,
 ) -> Path:
     """Create a copy-on-write qcow2 overlay backed by base_image."""
     qemu_img = find_host_tool("qemu-img")
@@ -229,8 +230,9 @@ def create_qcow2_overlay(
         "qcow2",
         str(overlay_path),
     ]
-    if root_size:
-        cmd.append(root_size)
+    normalized_size = (root_size or "").strip()
+    if normalized_size and normalized_size.lower() != "none":
+        cmd.append(normalized_size)
 
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
